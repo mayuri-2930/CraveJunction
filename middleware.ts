@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 
 type Session = { role: "ADMIN" | "STAFF" | "KITCHEN"; exp: number };
 const cookieName = "crave_session";
+// Keep temporary role selection working even when SESSION_SECRET is not configured.
+const TEMP_ROLE_SESSION_SECRET = "crave-junction-temporary-role-access";
 
 async function sessionFromRequest(request: NextRequest): Promise<Session | null> {
   const token = request.cookies.get(cookieName)?.value;
-  const secret = process.env.SESSION_SECRET;
-  if (!token || !secret) return null;
+  const secret = process.env.SESSION_SECRET || TEMP_ROLE_SESSION_SECRET;
+  if (!token) return null;
   const [body, signature, extra] = token.split(".");
   if (!body || !signature || extra) return null;
   try {

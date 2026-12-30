@@ -5,10 +5,10 @@ import type { Role, SessionUser } from "@/lib/types";
 
 export const SESSION_COOKIE = "crave_session";
 const SESSION_AGE_SECONDS = 60 * 60 * 24 * 7;
+// Temporary role selection intentionally does not require an environment secret.
+const TEMP_ROLE_SESSION_SECRET = "crave-junction-temporary-role-access";
 function secret() {
-  const value = process.env.SESSION_SECRET;
-  if (!value) throw new Error("SESSION_SECRET is missing.");
-  return value;
+  return process.env.SESSION_SECRET || TEMP_ROLE_SESSION_SECRET;
 }
 function encode(value: string) { return Buffer.from(value).toString("base64url"); }
 
