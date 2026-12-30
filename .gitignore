@@ -1,0 +1,9 @@
+node_modules
+.next
+*.tsbuildinfo
+out
+.env*
+!.env.example
+pnpm-debug.log*
+# postgresql://neondb_owner:********@ep-autumn-cake-bryd4bzc-pooler.c-6.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+.neon
