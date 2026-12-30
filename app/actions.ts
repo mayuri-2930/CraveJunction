@@ -14,29 +14,52 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 function failure<T = never>(error: string): ActionResult<T> { return { ok: false, error }; }
 function success<T>(data: T): ActionResult<T> { return { ok: true, data }; }
 function messageOf(error: unknown, fallback: string) { return error instanceof Error ? error.message : fallback; }
+function logServerError(context: string, error: unknown) {
+  const detail = error instanceof Error ? error : new Error("Unknown server error.");
+  const urls = [process.env.DATABASE_URL, process.env.DATABASE_URL_UNPOOLED].filter((value): value is string => Boolean(value));
+  const message = urls.reduce((result, url) => result.split(url).join("[redacted database URL]"), detail.message);
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? String((error as { code: unknown }).code)
+    : undefined;
+  console.error(context, {
+    name: detail.name,
+    message,
+    ...(code ? { code } : {}),
+  });
+}
 async function authorized(roles: Role[]) {
   try { return { user: await requireRole(roles), error: null }; }
   catch { return { user: null, error: "Not authorized." }; }
 }
 
 export async function loginAction(emailInput: string, passwordInput: string): Promise<ActionResult<{ redirectTo: string }>> {
+  const email = typeof emailInput === "string" ? emailInput.trim().toLowerCase() : "";
+  const password = typeof passwordInput === "string" ? passwordInput : "";
+  if (!email || !password || email.length > 254 || password.length > 256) return failure("Invalid email or password.");
+
+  let rows: Credential[];
   try {
-    const email = typeof emailInput === "string" ? emailInput.trim() : "";
-    const password = typeof passwordInput === "string" ? passwordInput : "";
-    if (!email || !password || email.length > 254 || password.length > 256) return failure("Invalid email or password.");
-    const rows = await sql<Credential[]>`
+    rows = await sql<Credential[]>`
       SELECT id, email, role, full_name
       FROM login_credentials
-      WHERE email = ${email} AND password = ${password}
+      WHERE lower(btrim(email)) = ${email} AND password = ${password}
       LIMIT 1
     `;
-    const user = rows[0];
-    if (!user) return failure("Invalid email or password.");
+  } catch (error) {
+    logServerError("[loginAction] database lookup failed", error);
+    return failure("Login is temporarily unavailable. Please try again.");
+  }
+
+  const user = rows[0];
+  if (!user) return failure("Invalid email or password.");
+
+  try {
     const jar = await cookies();
     jar.set("crave_session", signSession({ id: user.id, email: user.email, role: user.role, full_name: user.full_name }), sessionCookieOptions);
     return success({ redirectTo: user.role === "KITCHEN" ? "/kitchen" : "/pos" });
-  } catch {
-    return failure("Invalid email or password.");
+  } catch (error) {
+    logServerError("[loginAction] session creation failed", error);
+    return failure("Login is temporarily unavailable. Please try again.");
   }
 }
 
