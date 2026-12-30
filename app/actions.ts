@@ -6,7 +6,6 @@ import { requireRole, sessionCookieOptions, signSession } from "@/lib/session";
 import type { CafeTable, KitchenOrder, MenuItem, Order, OrderLine, PaymentMethod, PosBootstrap, Role } from "@/lib/types";
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
-type Credential = { id: number; email: string; role: Role; full_name: string };
 const STAFF_ROLES: Role[] = ["STAFF", "ADMIN"];
 const KITCHEN_ROLES: Role[] = ["KITCHEN", "ADMIN", "STAFF"];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,34 +31,22 @@ async function authorized(roles: Role[]) {
   catch { return { user: null, error: "Not authorized." }; }
 }
 
-export async function loginAction(emailInput: string, passwordInput: string): Promise<ActionResult<{ redirectTo: string }>> {
-  const email = typeof emailInput === "string" ? emailInput.trim().toLowerCase() : "";
-  const password = typeof passwordInput === "string" ? passwordInput : "";
-  if (!email || !password || email.length > 254 || password.length > 256) return failure("Invalid email or password.");
-
-  let rows: Credential[];
-  try {
-    rows = await sql<Credential[]>`
-      SELECT id, email, role, full_name
-      FROM login_credentials
-      WHERE lower(btrim(email)) = ${email} AND password = ${password}
-      LIMIT 1
-    `;
-  } catch (error) {
-    logServerError("[loginAction] database lookup failed", error);
-    return failure("Login is temporarily unavailable. Please try again.");
-  }
-
-  const user = rows[0];
-  if (!user) return failure("Invalid email or password.");
-
+export async function selectRoleAction(roleInput: unknown): Promise<ActionResult<{ redirectTo: string }>> {
+  const roles: Role[] = ["STAFF", "KITCHEN", "ADMIN"];
+  if (typeof roleInput !== "string" || !roles.includes(roleInput as Role)) return failure("Choose a valid workspace.");
+  const role = roleInput as Role;
+  const identity = {
+    STAFF: { email: "staff@cravejunction.local", full_name: "Staff", redirectTo: "/pos" },
+    KITCHEN: { email: "kitchen@cravejunction.local", full_name: "Kitchen", redirectTo: "/kitchen" },
+    ADMIN: { email: "admin@cravejunction.local", full_name: "Admin", redirectTo: "/pos" },
+  }[role];
   try {
     const jar = await cookies();
-    jar.set("crave_session", signSession({ id: user.id, email: user.email, role: user.role, full_name: user.full_name }), sessionCookieOptions);
-    return success({ redirectTo: user.role === "KITCHEN" ? "/kitchen" : "/pos" });
+    jar.set("crave_session", signSession({ id: 0, email: identity.email, role, full_name: identity.full_name }), sessionCookieOptions);
+    return success({ redirectTo: identity.redirectTo });
   } catch (error) {
-    logServerError("[loginAction] session creation failed", error);
-    return failure("Login is temporarily unavailable. Please try again.");
+    logServerError("[selectRoleAction] session creation failed", error);
+    return failure("Could not open that workspace. Please try again.");
   }
 }
 

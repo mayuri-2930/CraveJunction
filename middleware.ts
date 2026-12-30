@@ -23,10 +23,7 @@ async function sessionFromRequest(request: NextRequest): Promise<Session | null>
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const session = await sessionFromRequest(request);
-  if (path === "/login") {
-    if (session) return NextResponse.redirect(new URL(session.role === "KITCHEN" ? "/kitchen" : "/pos", request.url));
-    return NextResponse.next();
-  }
+  if (path === "/login") return NextResponse.next();
   if (path === "/") return NextResponse.redirect(new URL(session ? (session.role === "KITCHEN" ? "/kitchen" : "/pos") : "/login", request.url));
   const protectedRoute = ["/pos", "/kitchen", "/admin", "/analysis", "/print"].some((route) => path === route || path.startsWith(`${route}/`));
   if (!protectedRoute) return NextResponse.next();
